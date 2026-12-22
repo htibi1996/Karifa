@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fényfüzér vezérlő</title>
+<style>
+:root{color-scheme:dark;--bg:#0c2b22;--card:#123a2e;--line:#2b5b4b;--ink:#fff6e2;--dim:#b5cdbf;--glow:#ffd98a;--red:#d63a31}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Roboto,system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:0 16px 40px}
+h1{font-size:32px;line-height:1.1;margin:0}
+h2{font-size:20px;margin:0 0 12px}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+button:disabled,input:disabled,select:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
+.main{background:var(--glow);color:#2a1d00;border-color:var(--glow);font-weight:600}
+section{padding:22px 0;border-top:1px solid var(--line)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spread{justify-content:space-between}
+.dim{color:var(--dim);font-size:14px}
+#string{display:block;width:100%;height:auto}
+#msg{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--card)}
+#msg.bad{background:#6e1f1a}
+#power{width:100%;min-height:64px;font-size:20px}
+#bright{width:100%;height:44px;accent-color:var(--glow)}
+#bars{display:flex;gap:2px;height:190px;margin-top:12px;padding:6px;border-radius:12px;background:#071c16;touch-action:none;user-select:none;cursor:crosshair}
+#bars i{flex:1;display:flex;align-items:flex-end;border-radius:4px;background:#0f3126}
+#bars i::before{content:"";width:100%;height:var(--h);border-radius:4px;background:var(--glow);opacity:.75}
+#bars i.at{background:var(--red)}#bars i.at::before{opacity:1}
+.rng,#espd{width:100%;height:44px;accent-color:var(--glow)}
+#elist .row{margin-top:8px}#elist .row :first-child{flex:1}
+#meter{height:14px;margin-top:10px;border-radius:7px;background:#071c16;overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:var(--glow)}#meter.hit i{background:var(--red)}
+.txt,#mname{flex:1 1 170px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+#moods,#modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+[aria-pressed=true]{background:var(--glow);color:#2a1d00;border-color:var(--glow);font-weight:600}
+input[type=time],input[type=number],select{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+input[type=number]{width:78px}
+.item{padding:8px 0}
+.item select{flex:1 1 170px}
+.item.now{box-shadow:-8px 0 0 -4px var(--red)}
+label.sw{display:flex;gap:10px;align-items:center;min-height:44px}
+label.sw input{width:22px;height:22px;accent-color:var(--glow)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#071c16;padding:12px;border-radius:10px;max-height:240px;overflow:auto}
+a{color:var(--glow)}
+</style></head><body><main>
+<svg id="string" viewBox="0 0 600 150" role="img" aria-label="A füzér előnézete"></svg>
+<div class="row spread"><div><h1>Fényfüzér</h1><p id="status" class="dim">Nincs csatlakozva</p></div>
+<div class="row"><button type="button" id="connect" class="main">Csatlakozás</button><button type="button" id="demo">Próba füzér nélkül</button></div></div>
+<p id="msg" role="status" hidden></p>
+<div id="mlive" hidden><div class="row spread" style="margin-top:14px"><span id="minfo"></span><button type="button" id="mstop">Leállítás</button></div><div id="meter"><i></i></div></div>
+<fieldset id="ctl" disabled style="border:0;padding:0;margin:22px 0 0">
+<section><button type="button" id="power">Bekapcsolás</button>
+<div style="margin-top:18px" class="row spread"><label for="bright">Fényerő</label><b id="bval">–</b></div>
+<input id="bright" type="range" min="10" max="99" value="99"></section>
+<section><h2>Hangulatok</h2><div id="moods"></div>
+<div class="row" style="margin-top:12px"><input id="mname" maxlength="24" placeholder="Saját hangulat neve" aria-label="Saját hangulat neve"><button type="button" id="msave">Mostani mentése</button></div>
+<p class="dim" style="margin-top:10px">A mentés a mostani fényerőt és effektet jegyzi meg, ezen a telefonon.</p></section>
+<section><h2>Lassú elhalványítás</h2><div class="row"><select id="fmin" aria-label="Időtartam"><option value="15">15 perc</option><option value="30" selected>30 perc</option><option value="60">60 perc</option></select><button type="button" id="fgo" class="main">Indítás</button></div>
+<p id="finfo" class="dim" style="margin-top:10px">Fokozatosan csökkenti a fényerőt, a végén kikapcsolja a füzért. Közben maradjon nyitva ez az oldal.</p></section>
+<section><h2>Zenére villogás</h2>
+<div class="row"><button type="button" id="mmic" class="main">Hallgassa a mikrofon</button><button type="button" id="mfile">Zenefájl lejátszása</button><button type="button" id="mtap">Koppints az ütemre</button><input type="file" id="mpick" accept="audio/*" hidden></div>
+<div class="row" style="margin-top:14px"><label>Stílus <select id="msty"><option value="pulse">Lüktetés</option><option value="onoff">Be-ki villogás</option><option value="step">Váltás ütemenként</option></select></label></div>
+<div class="row spread" style="margin-top:10px"><label for="msens">Érzékenység</label><b id="msv">6</b></div><input id="msens" class="rng" type="range" min="1" max="10" value="6">
+<p class="dim">A mikrofonhoz a telefon hangszóróján szóljon a zene, fülhallgatóval nem hallja. A hangot az oldal nem rögzíti és nem küldi el sehová. Ha a mikrofon nem megy, koppints legalább négyet az ütemre.</p>
+<p class="dim" style="margin-top:8px">Villogó fényre érzékenyek közelében ne használd.</p></section>
+<section><h2>Effektek</h2><div id="modes"></div>
+<p class="dim" style="margin-top:10px">Többet is kijelölhetsz, ilyenkor a füzér váltogatja őket.</p></section>
+<section><h2>Effektszerkesztő</h2>
+<p class="dim">Húzd az ujjad az oszlopokon: a magasság a fényerő, az alja a kikapcsolt füzér.</p>
+<div id="bars"></div>
+<div class="row" id="tpl" style="margin-top:10px"></div>
+<div class="row" style="margin-top:14px"><label>Lépések <select id="elen"><option>8</option><option>12</option><option>16</option><option>24</option><option>32</option></select></label><label>Alap <select id="emode"></select></label></div>
+<div class="row spread" style="margin-top:12px"><label for="espd">Egy lépés hossza</label><b id="espdv"></b></div><input id="espd" type="range" min="300" max="3000" step="100">
+<div class="row"><button type="button" id="ernd">Véletlen</button><button type="button" id="esm">Simítás</button><button type="button" id="erev">Megfordítás</button><button type="button" id="eundo" hidden>Előző rajz vissza</button></div>
+<div class="row" style="margin-top:14px"><button type="button" id="ego" class="main">Lejátszás</button><label>Leáll <select id="emax"><option value="5">5 perc</option><option value="15" selected>15 perc</option><option value="60">60 perc</option></select> után</label></div>
+<div class="row" style="margin-top:14px"><input id="ename" class="txt" maxlength="24" placeholder="Effekt neve" aria-label="Effekt neve"><button type="button" id="esave">Effekt mentése</button></div>
+<div id="elist"></div>
+<details style="margin-top:10px"><summary>Effekt kódja: mentés máshová, visszatöltés</summary><div class="row" style="margin-top:8px"><input id="ecode" class="txt" aria-label="Effekt kódja"><button type="button" id="ecopy">Másolás</button><button type="button" id="eload">Betöltés</button></div></details></section>
+<section><h2>Saját műsor</h2><div id="steps"></div>
+<div class="row" style="margin-top:8px"><button type="button" id="add">Lépés hozzáadása</button><button type="button" id="play" class="main">Műsor indítása</button></div>
+<p class="dim" style="margin-top:10px">A műsor addig fut, amíg ez az oldal nyitva van és a képernyő be van kapcsolva.</p></section>
+<section><h2>Időzítő</h2>
+<label class="sw"><input type="checkbox" id="ton">Csak a megadott időszakokban világítson</label>
+<div id="timers"></div>
+<div class="row" style="margin-top:8px"><button type="button" id="tsave">Időszakok mentése a füzérre</button></div>
+<p class="dim" style="margin-top:10px">Ezt a füzér tárolja, az oldal nélkül is működik. Éjfélen átnyúló időszakot bonts kettőre, például 18:00–23:59 és 00:01–02:00.</p></section>
+<section><button type="button" id="reset">Gyári beállítások</button></section>
+</fieldset>
+<details><summary>Napló hibakereséshez</summary><pre id="log"></pre><button type="button" id="copy">Napló másolása</button></details>
+<p class="dim" style="margin-top:20px">A parancsok forrása: <a href="https://github.com/WouterJN/homeassistant-ble-christmas-lights">BLE Christmas Lights</a>, Wouter Nefkens (MIT).</p>
+</main><script>{
+const $=i=>document.getElementById(i), uuid=n=>`0000${n}-0000-1000-8000-00805f9b34fb`;
+const MODES=[['Folyamatos fény',64],['Gyors csillogás',32],['Elhalványulás',16],['Csillogás ütemre',8],['Elhalványulás ütemre',4],['Fázisváltás',2],['Hullám',1],['Minden effekt',127]];
+// A kapcsolat egyetlen állapota: none, connecting, live, retry vagy demo. A gen sorszám érvényteleníti a régi próbálkozásokat.
+let conn='none',live=false,demo=false,gen=0,owed=null,pending=0,sliding=false;
+function setConn(c){conn=c;demo=c==='demo';live=demo||c==='live'}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const within=(p,ms,t)=>{let id;return Promise.race([p,new Promise((_,no)=>{id=setTimeout(()=>no(Error(t)),ms)})]).finally(()=>clearTimeout(id))};
+const S={on:false,timersOn:false,bright:99,mode:127,timers:[[0,0,0,0],[0,0,0,0],[0,0,0,0]]};
+let fx=null,fade=null,lock=null,dev=null,wr=null,queue=Promise.resolve(),show=null,poll=null,timersDirty=false;
+let steps=[{m:64,b:60,s:30},{m:1,b:99,s:30},{m:16,b:80,s:30}];
+try{const x=JSON.parse(localStorage.getItem('musor'));if(Array.isArray(x)&&x.length)steps=x.map(o=>({m:MODES.some(k=>k[1]===o?.m)?o.m:127,b:clamp(o?.b,10,99),s:clamp(o?.s,5,3600)}))}catch{/* nincs vagy sérült mentés: marad az alap */}
+function clamp(v,a,b){return Math.min(b,Math.max(a,Math.round(+v)||a))}
+const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join(' ');
+const lines=[];
+function log(t){lines.push(new Date().toLocaleTimeString('hu')+'  '+t);if(lines.length>200)lines.shift();$('log').textContent=lines.join('\n')}
+function say(t,bad){$('msg').hidden=!t;$('msg').textContent=t||'';$('msg').className=bad?'bad':''}
+// Parancsok egyesével, sorban mennek ki
+function send(...b){
+  const sets=b[0]!==0&&b[0]!==2;if(sets)pending++;
+  const run=async()=>{log('→ '+hex(b));if(demo)return;if(!wr)throw Error('Nincs kapcsolat a füzérrel.');
+    const d=Uint8Array.from(b);let late=true;
+    try{await within((wr.writeValueWithResponse?wr.writeValueWithResponse(d):wr.writeValue(d)).then(()=>{late=false},e=>{late=false;throw e}),6000,'A füzér nem válaszolt időben.')}
+    catch(e){if(late&&conn==='live'){dev.gatt.disconnect();lost()}throw e}};
+  const p=queue.then(run).finally(()=>{if(sets)pending--});queue=p.catch(()=>{});return p}
+const act=f=>async(...a)=>{try{await f(...a)}catch(e){log('Hiba: '+e.message);if(conn!=='retry')say('Nem sikerült elküldeni: '+e.message,true)}draw()};
+// Az állapot rögtön frissül, így a gyors egymás utáni koppintások egymásra épülnek; hibánál visszaáll
+async function put(change,...b){const old={};for(const k in change)old[k]=S[k];Object.assign(S,change);
+  try{await send(...b)}catch(e){for(const k in change)if(S[k]===change[k])S[k]=old[k];throw e}}
+const modeBytes=m=>[5,1,2,m===127?1:3,m===127?128:m],powerBytes=(on,t=S.timersOn)=>[1,1,1,(on?1:0)|(t?2:0)];
+const cmd={
+  power:(on,t=S.timersOn)=>put({on,timersOn:t},...powerBytes(on,t)),
+  bright:v=>put({bright:v},3,1,1,v),
+  mode:m=>put({mode:m},...modeBytes(m)),
+  timers:t=>put({timers:t},4,1,12,...t.flat()),
+  async query(){const d=new Date();await send(0,0,3,d.getHours(),d.getMinutes(),d.getSeconds());await send(2,0,0)}
+};
+function receive(e){
+  const v=e.target.value,d=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);log('← '+hex(d));if(pending)return; // úton lévő parancs mellett a válasz már elavult lehet
+  if(d.length===5){S.on=d[3]!==0&&d[3]!==2;S.timersOn=d[3]>1}
+  else if(d.length===18){S.bright=clamp(d[3],10,99);S.mode=d[16]===1?127:(d[17]&127)||127;S.timers=[4,8,12].map(i=>[...d.slice(i,i+4)])}
+  else return;
+  draw()}
+async function open(my){
+  const step=async p=>{const x=await within(p,12000,'A füzér nem válaszolt időben.');if(my!==gen)throw Error('Megszakítva.');return x};
+  try{
+    const g=await step(dev.gatt.connect()),s=await step(g.getPrimaryService(uuid('fff0')));
+    const w=await step(s.getCharacteristic(uuid('fff1'))),n=await step(s.getCharacteristic(uuid('fff4')));
+    await step(n.startNotifications());n.removeEventListener('characteristicvaluechanged',receive);n.addEventListener('characteristicvaluechanged',receive);
+    wr=w;await step(cmd.query());if(!dev.gatt.connected)throw Error('Megszakadt a kapcsolat.');
+  }catch(e){if(my===gen){wr=null;dev.gatt.disconnect()}throw e}
+  setConn('live');log('Csatlakozva: '+dev.name);
+  clearInterval(poll);poll=setInterval(()=>cmd.query().catch(e=>log('Hiba: '+e.message)),60000);
+  if(owed?.dev===dev)restore(owed.o);owed=null;
+  if(fx){fx.b=fx.lit=fx.sent=null;if(fx.mu)send(...modeBytes(64)).catch(e=>log('Hiba: '+e.message))}
+  show?.go()}
+async function lost(){
+  if(conn!=='live')return;
+  const my=++gen;wr=null;setConn('retry');clearInterval(poll);if(show)clearTimeout(show.t);
+  for(let i=1;i<=3;i++){say(`Megszakadt a kapcsolat, újrapróbálom (${i}/3)…`,true);draw();await wait(1500*i);if(my!==gen)return;
+    try{await open(my);say('');draw();return}catch(e){log('Hiba: '+e.message);if(my!==gen)return}}
+  setConn('none');stop();draw();say('Megszakadt a kapcsolat. Menj közelebb, majd nyomd meg újra a Csatlakozás gombot.',true)}
+async function leave(){
+  const real=conn==='live';stop();draw();
+  if(real){$('connect').disabled=true;await Promise.race([queue,wait(3000)]);$('connect').disabled=false}
+  gen++;clearInterval(poll);const was=conn;setConn('none');wr=null;if(was!=='demo')dev?.gatt.disconnect();say('');draw()}
+$('connect').onclick=async()=>{
+  if(conn!=='none')return leave();
+  if(!navigator.bluetooth){say('Ez a böngésző nem éri el a bluetoothot. Nyisd meg az oldalt Chrome-ban vagy Edge-ben, számítógépen vagy Androidon.',true);return}
+  const my=++gen;setConn('connecting');draw();
+  try{
+    const d=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'LED-'}],optionalServices:[uuid('fff0')]});
+    if(my!==gen)return;
+    if(d!==dev){dev=d;timersDirty=false;d.addEventListener('gattserverdisconnected',()=>{if(d===dev)lost()})}
+    say('Csatlakozás…');await open(my);say('')
+  }catch(e){log('Hiba: '+e.name+' '+e.message);if(my!==gen)return;setConn('none');
+    say(e.name==='NotFoundError'?'Nem választottál füzért. Ha nem volt a listában, zárd be a telefonos appját, és menj közelebb.':'Nem sikerült csatlakozni: '+e.message,true)}
+  draw()};
+$('demo').onclick=()=>{if(conn!=='none')return;setConn('demo');S.on=true;say('Próbamód: az oldal nem küld semmit a füzérnek.');draw()};
+$('power').onclick=act(()=>{const on=S.on||!!fx;stop();return cmd.power(!on)});
+$('bright').oninput=()=>{sliding=true;$('bval').textContent=pct(+$('bright').value)};
+$('bright').onchange=act(()=>{const v=+$('bright').value;sliding=false;stop();return cmd.bright(v)});
+$('bright').onpointerdown=()=>{sliding=true};
+$('bright').onpointerup=$('bright').onpointercancel=$('bright').onblur=()=>setTimeout(()=>{sliding=false;draw()},60);
+const pct=v=>Math.round((v-10)/89*99+1)+'%';
+$('modes').innerHTML=MODES.map(([n,m])=>`<button data-m="${m}">${n}</button>`).join('');
+$('modes').onclick=act(async e=>{const m=+e.target.dataset.m;if(!m)return;stop();
+  let next=m===127||S.mode===127?m:S.mode^m;if(!next)return;await cmd.mode(next)});
+// Végleges művelethez kétszer kell megnyomni a gombot
+function sure(b,t){if(b.dataset.sure){b.textContent=b.dataset.sure;delete b.dataset.sure;return true}
+  const old=b.dataset.sure=b.textContent;b.textContent=t;setTimeout(()=>{if(b.dataset.sure===old){b.textContent=old;delete b.dataset.sure}},4000);return false}
+// Hangulatok
+const MOODS=[{n:'Esti fény',m:64,b:35},{n:'Vacsora',m:64,b:60},{n:'Nyugodt',m:16,b:45},{n:'Buli',m:33,b:99}];
+let own=[];try{const x=JSON.parse(localStorage.getItem('hangulatok'));if(Array.isArray(x))own=x.map(o=>({n:String(o.n).slice(0,24),m:(+o.m&127)||127,b:clamp(o.b,10,99)}))}catch{/* nincs tárhely, mentés nélkül is működik */}
+const allMoods=()=>[...MOODS,...own];
+function drawMoods(){$('moods').replaceChildren(...allMoods().map((x,i)=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:4px';
+  const b=document.createElement('button');b.textContent=x.n;b.dataset.n=i;b.style.flex='1';d.append(b);
+  if(i>=MOODS.length){const k=document.createElement('button');k.textContent='✕';k.dataset.del=i-MOODS.length;k.ariaLabel=x.n+' törlése';d.append(k)}return d}))}
+const saveOwn=()=>{try{localStorage.setItem('hangulatok',JSON.stringify(own))}catch{say('A böngésző nem engedi a mentést, a hangulat csak az oldal bezárásáig marad meg.',true)}};
+$('moods').onclick=act(async e=>{const d=e.target.dataset;
+  if(d.del){if(!sure(e.target,'Törlöd?'))return;own.splice(d.del,1);saveOwn();drawMoods();return}
+  if(!d.n)return;stop();const x=allMoods()[d.n];await cmd.bright(x.b);await cmd.mode(x.m);if(!S.on)await cmd.power(true)});
+$('msave').onclick=()=>{const n=$('mname').value.trim();if(!n){say('Előbb adj nevet a hangulatnak.',true);$('mname').focus();return}
+  const q=fx?fx.o:S,x={n,m:q.mode,b:q.bright},i=own.findIndex(o=>o.n===n);if(i>=0&&!sure($('msave'),'Felülírod?'))return;i<0?own.push(x):own[i]=x;$('mname').value='';say('Elmentve: '+n);saveOwn();drawMoods();draw()};
+// Lassú elhalványítás: az eltelt időből számol, így kimaradás után is behozza magát
+const fhint=$('finfo').textContent;
+function stopFade(){if(!fade)return;clearInterval(fade.t);fade=null;$('fgo').textContent='Indítás';$('finfo').textContent=fhint;awake()}
+$('fgo').onclick=act(async()=>{if(fade){stopFade();return}
+  endFx();if(!S.on){say('Előbb kapcsold be a füzért.',true);return}
+  stopShow();const len=+$('fmin').value*60000,me=fade={from:S.bright,t0:Date.now(),busy:false};
+  $('fgo').textContent='Leállítás';awake();
+  const tick=async()=>{if(fade!==me||me.busy)return;const q=Math.min(1,(Date.now()-me.t0)/len),left=Math.ceil(len*(1-q)/60000);
+    $('finfo').textContent=q<1?`Még kb. ${left} perc a kikapcsolásig.`:'Kikapcsolás…';
+    if(!live){if(q===1){stopFade();say('Az elhalványítás nem fejeződött be, mert megszakadt a kapcsolat.',true)}return}
+    me.busy=true;
+    try{if(q===1){await cmd.power(false);await cmd.bright(me.from);if(fade===me)stopFade();say('Az elhalványítás kész, a füzér kikapcsolt.')}
+      else{const v=Math.round(me.from-(me.from-10)*q);if(v!==S.bright)await cmd.bright(v)}}
+    catch(e){log('Hiba: '+e.message)}
+    me.busy=false;draw()};
+  me.t=setInterval(tick,5000);await tick()});
+// Ébren tartja a képernyőt, amíg műsor vagy elhalványítás fut
+async function awake(){try{if((show||fade||fx)&&!lock){const l=lock=await navigator.wakeLock.request('screen');l.onrelease=()=>{if(lock===l)lock=null};if(!show&&!fade&&!fx)awake()}else if(!show&&!fade&&!fx&&lock){const l=lock;lock=null;await l.release()}}catch{lock=null}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)awake()});
+// Effektszerkesztő: v = fényerő lépésenként (0 = kikapcsolva, különben 10–99)
+const TPL=[['Lélegzés',500,Array.from({length:16},(_,i)=>Math.round(54.5-44.5*Math.cos(i*Math.PI/8)))],['Szívverés',300,[99,30,85,20,10,10,10,10]],['Gyertya',400,[60,72,55,80,66,48,70,62,85,58,40,64,76,52,69,57]],['Felfutás',500,[0,10,20,30,42,54,66,78,90,99,99,0]],['Be-ki',800,[99,0,99,0,99,0,99,0]]];
+const LENS=[8,12,16,24,32],lv=x=>{x=Math.round(+x)||0;return x<5?0:clamp(x,10,99)};
+function fixFx(o){if(!o||!Array.isArray(o.v)||!LENS.includes(o.v.length))return null;
+  return{n:String(o.n||'').slice(0,24),m:(+o.m&127)||64,t:clamp(o.t,300,3000),v:o.v.map(lv)}}
+let E=null,fxs=[];
+try{E=fixFx(JSON.parse(localStorage.getItem('szerkeszto')));const x=JSON.parse(localStorage.getItem('effektek'));if(Array.isArray(x))fxs=x.map(fixFx).filter(Boolean)}catch{/* nincs tárhely, mentés nélkül is működik */}
+E=E||{n:'',m:64,t:TPL[0][1],v:[...TPL[0][2]]};
+const code=o=>[o.n.replaceAll('|','/'),o.m,o.t,o.v.join(',')].join('|');
+$('emode').innerHTML=MODES.map(([n,m])=>`<option value="${m}">${n}</option>`).join('');
+$('tpl').innerHTML=TPL.map(([n],i)=>`<button data-t="${i}">${n}</button>`).join('');
+function drawE(){
+  const B=$('bars');if(B.children.length!==E.v.length)B.innerHTML=E.v.map((_,i)=>`<i role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="99" aria-label="${i+1}. lépés"></i>`).join('');
+  E.v.forEach((v,i)=>{B.children[i].style.setProperty('--h',v/99*100+'%');B.children[i].ariaValueNow=v});
+  $('elen').value=E.v.length;if(![...$('emode').options].some(o=>+o.value===E.m))E.m=64;$('emode').value=E.m;
+  $('espd').value=E.t;$('espdv').textContent=(E.t/1000).toLocaleString('hu')+' mp';$('ecode').value=code(E);
+  try{localStorage.setItem('szerkeszto',JSON.stringify(E))}catch{/* nincs tárhely, mentés nélkül is működik */}}
+let edited=false,prev=null;
+const change=()=>{edited=true;drawE()};
+function setE(o){if(edited){prev={...E,n:$('ename').value,v:[...E.v]};$('eundo').hidden=false}edited=false;E={...o,v:[...o.v]};$('ename').value=E.n;drawE()}
+let at=null;
+function paintBar(e){const r=$('bars').getBoundingClientRect(),n=E.v.length;
+  const i=Math.min(n-1,Math.max(0,Math.floor((e.clientX-r.left-6)/(r.width-12)*n))),v=Math.min(99,Math.max(0,(1-(e.clientY-r.top-6)/(r.height-12))*99));
+  const p=at||{i,v},d=Math.abs(i-p.i);for(let k=0;k<=d;k++)E.v[p.i+Math.sign(i-p.i)*k]=lv(p.v+(v-p.v)*(d?k/d:1));
+  at={i,v};change()}
+$('bars').onpointerdown=e=>{if($('ctl').disabled)return;$('bars').setPointerCapture(e.pointerId);at=null;paintBar(e)};
+$('bars').onpointermove=e=>{if(at)paintBar(e)};
+$('bars').onpointerup=$('bars').onpointercancel=()=>{at=null};
+$('bars').onkeydown=e=>{const i=[...$('bars').children].indexOf(e.target),d={ArrowUp:5,ArrowRight:5,ArrowDown:-5,ArrowLeft:-5}[e.key];if(i<0||!d)return;e.preventDefault();
+  const v=E.v[i];E.v[i]=d>0?(v?Math.min(99,v+5):10):(v<=10?0:Math.max(10,v-5));change()};
+$('tpl').onclick=e=>{const t=TPL[e.target.dataset.t];if(t)setE({n:'',m:64,t:t[1],v:t[2]})};
+$('elen').onchange=()=>{const n=+$('elen').value,o=E.v;E.v=Array.from({length:n},(_,i)=>o[i%o.length]);change()};
+$('emode').onchange=()=>{E.m=+$('emode').value;change()};
+$('espd').oninput=()=>{E.t=+$('espd').value;change()};
+$('ernd').onclick=()=>{E.v=E.v.map(()=>10+Math.floor(Math.random()*90));change()};
+$('esm').onclick=()=>{const o=E.v,n=o.length;E.v=o.map((v,i)=>lv((o[(i+n-1)%n]+2*v+o[(i+1)%n])/4));change()};
+$('erev').onclick=()=>{E.v.reverse();change()};
+$('eundo').onclick=()=>{const p=prev;edited=false;setE(p);edited=true;prev=null;$('eundo').hidden=true};
+function drawList(){$('elist').replaceChildren(...fxs.map((x,i)=>{const d=document.createElement('div');d.className='row';
+  for(const[t,k]of[[x.n,'open'],['▶','run'],['✕','del']]){const b=document.createElement('button');b.textContent=t;b.dataset[k]=i;b.ariaLabel=x.n+{open:' szerkesztése',run:' lejátszása',del:' törlése'}[k];d.append(b)}return d}))}
+const saveFx=()=>{drawList();try{localStorage.setItem('effektek',JSON.stringify(fxs));return true}catch{return false}};
+$('esave').onclick=()=>{const n=$('ename').value.trim();if(!n){say('Előbb adj nevet az effektnek.',true);$('ename').focus();return}
+  const i=fxs.findIndex(o=>o.n===n);if(i>=0&&edited&&!sure($('esave'),'Felülírod?'))return;E.n=n;edited=false;const x={...E,v:[...E.v]};i<0?fxs.push(x):fxs[i]=x;drawE();
+  saveFx()?say('Effekt elmentve: '+n):say('A böngésző nem engedi a mentést. Másold ki az effekt kódját, és tedd el máshová.',true)};
+$('elist').onclick=e=>{const d=e.target.dataset;if(d.open)setE(fxs[d.open]);if(d.run){setE(fxs[d.run]);startFx()}if(d.del&&sure(e.target,'Törlöd?')){fxs.splice(d.del,1);saveFx()}};
+$('ecopy').onclick=async()=>{E.n=$('ename').value.trim();drawE();try{await navigator.clipboard.writeText(code(E));say('Az effekt kódja a vágólapon van.')}catch{$('ecode').select();say('Nem sikerült másolni, másold ki kézzel a kijelölt kódot.',true)}};
+$('eload').onclick=()=>{const p=$('ecode').value.trim().split('|'),o=p.length===4&&fixFx({n:p[0],m:p[1],t:p[2],v:p[3].split(',')});if(!o){say('Ez nem érvényes effektkód.',true);return}setE(o);say('Effekt betöltve.')};
+// Leállításkor a korábbi állapot parancsai rögtön sorba állnak, minden későbbi parancs elé
+function restore(o){Object.assign(S,o);for(const c of[modeBytes(o.mode),[3,1,1,o.bright],powerBytes(o.on)])send(...c).catch(e=>log('Hiba: '+e.message))}
+function endFx(){if(!fx)return;const o=fx.o,off=fx.off;clearTimeout(fx.t);fx=null;off?.();
+  if(live)restore(o);else owed={dev,o}; // kapcsolat nélkül a következő csatlakozáskor áll vissza
+  document.querySelectorAll('.at').forEach(x=>x.classList.remove('at'));$('ego').textContent='Lejátszás';awake()}
+function startFx(){stop();const me=fx={o:{on:S.on,mode:S.mode,bright:S.bright},end:Date.now()+$('emax').value*60000,i:0,lit:S.on};$('ego').textContent='Leállítás';awake();
+  const tick=async()=>{if(fx!==me)return;const t0=Date.now();
+    if(t0>me.end){endFx();draw();say('Az effekt a beállított idő után leállt.');return}
+    const i=me.i%E.v.length,v=E.v[i];me.i=i+1;[...$('bars').children].forEach((x,k)=>x.classList.toggle('at',k===i));
+    if(live)try{const q=[];
+      if(S.mode!==E.m){S.mode=E.m;q.push(send(...modeBytes(E.m)))}
+      if(v&&S.bright!==v){S.bright=v;q.push(send(3,1,1,v))}
+      if(me.lit!==!!v){me.lit=!!v;q.push(send(...powerBytes(v)))}
+      S.on=!!v;draw();await Promise.all(q)}catch(e){log('Hiba: '+e.message);me.lit=null}
+    if(fx===me)me.t=setTimeout(tick,Math.max(50,E.t-(Date.now()-t0)))};
+  tick()}
+$('ego').onclick=()=>{fx&&!fx.mu?endFx():startFx();draw()};
+// Zenére villogás. Forrás: mikrofon, zenefájl vagy kézi ütem
+const GAP=350; // két villanás között legalább ennyi ms, így 3 alatt marad másodpercenként
+function startMu(info,off){stop();
+  const me=fx={mu:true,o:{on:S.on,mode:S.mode,bright:S.bright},t:0,end:Date.now()+3600000,want:null,sent:null,lit:S.on,busy:false,n:0,last:0,gaps:[],
+    off(){$('mlive').hidden=true;$('meter').className='';clearTimeout(me.low);clearInterval(me.wd);off?.()}};
+  me.wd=setInterval(()=>{if(Date.now()>me.end){endFx();draw();say('A zenés mód egy óra után leállt.')}},1000); // csendben is leáll
+  $('mlive').hidden=false;$('minfo').textContent=info;$('meter').firstChild.style.width=0;awake();
+  S.mode=64;send(...modeBytes(64)).catch(e=>log('Hiba: '+e.message));go(me,$('msty').value==='onoff'?0:25);return me}
+// Mindig csak a legfrissebb értéket küldi ki, így lassú kapcsolatnál sem torlódik
+async function go(me,v){me.want=v;if(me.busy)return;me.busy=true;
+  while(fx===me&&me.want!==me.sent&&live){const x=me.sent=me.want;S.on=!!x;if(x)S.bright=x;draw();
+    try{if(x&&me.b!==x){me.b=x;await send(3,1,1,x)}if(fx===me&&me.lit!==!!x){me.lit=!!x;await send(...powerBytes(x))}}
+    catch(e){log('Hiba: '+e.message);me.b=me.lit=me.sent=null;await new Promise(r=>setTimeout(r,300))}}
+  me.busy=false}
+function beat(me){const now=performance.now();if(fx!==me||now-me.last<GAP)return;
+  if(me.last&&now-me.last<1500){me.gaps.push(now-me.last);if(me.gaps.length>9)me.gaps.shift()}
+  me.last=now;me.n++;const g=[...me.gaps].sort((a,b)=>a-b)[me.gaps.length>>1];
+  if(me.gaps.length>3)$('minfo').textContent=`Ütem: kb. ${Math.round(60000/g)} percenként`;
+  $('meter').className='hit';clearTimeout(me.low);const s=$('msty').value;
+  if(s==='step'){go(me,me.n%2?99:25);me.low=setTimeout(()=>{$('meter').className=''},120);return}
+  go(me,99);me.low=setTimeout(()=>{$('meter').className='';if(fx===me)go(me,$('msty').value==='onoff'?0:20)},170)}
+// Tíz hangsáv hangosságának ugrásait figyeli; a sávonkénti összegzés miatt a háttérzaj kevésbé zavarja
+function listen(me,ctx,node){const a=ctx.createAnalyser();a.fftSize=1024;a.smoothingTimeConstant=0;node.connect(a);
+  const N=10,bin=ctx.sampleRate/a.fftSize,d=new Float32Array(a.frequencyBinCount),edge=Array.from({length:N+1},(_,i)=>Math.round(90*(7000/90)**(i/N)/bin)),old=new Float32Array(N).fill(-100),hist=[];
+  let peak=-Infinity,quiet=!!me.mic;const t0=Date.now();
+  me.iv=setInterval(()=>{if(fx!==me){clearInterval(me.iv);return}
+    a.getFloatFrequencyData(d);let jump=0,total=0;
+    for(let b=0;b<N;b++){let p=1e-10;for(let k=edge[b];k<Math.max(edge[b]+1,edge[b+1]);k++)p+=10**(d[k]/10);
+      const L=10*Math.log10(p);jump+=Math.max(0,L-old[b]);old[b]=L;total+=p}
+    jump/=N;const db=10*Math.log10(total);peak=Math.max(peak,db);
+    $('meter').firstChild.style.width=clamp((db+85)*1.4,0,100)+'%';
+    if(quiet&&Date.now()-t0>4000){quiet=false;if(peak<-88)say('A mikrofon be van kapcsolva, de teljes csend jön belőle. Hangosítsd fel a zenét, és nézd meg, nem tiltja-e a telefon a mikrofont.',true)}
+    const s=+$('msens').value,avg=hist.reduce((x,y)=>x+y,0)/(hist.length||1);hist.push(jump);if(hist.length>50)hist.shift();
+    if(hist.length>12&&db>-86&&jump>avg*(2.6-.15*s)+3.2-.25*s)beat(me)},23)}
+$('mmic').onclick=async()=>{let st,C;
+  try{C=new AudioContext();if(!navigator.mediaDevices?.getUserMedia)throw Error('nincs mikrofon-hozzáférés');
+    const ask=a=>navigator.mediaDevices.getUserMedia({audio:a});
+    try{st=await ask({echoCancellation:false,noiseSuppression:false,autoGainControl:false})}catch(e){if(e.name==='NotAllowedError')throw e;st=await ask(true)}
+    await C.resume()}
+  catch(e){log('Mikrofon: '+e.name+' '+e.message);C?.close();st?.getTracks().forEach(t=>t.stop());
+    const why={NotAllowedError:location.protocol==='https:'?'A mikrofon nincs engedélyezve ennek az oldalnak. A címsor melletti ikonnál engedélyezheted.':'A Chrome nem adott mikrofont. Letöltött fájlnál ezt sokszor nem engedi, https-címről megnyitva kérdezne rá. Ellenőrizd azt is, hogy a Chrome-nak az Android beállításaiban van-e mikrofonengedélye.',
+      NotReadableError:'A mikrofont egy másik app használja. Zárd be (hívás, hangrögzítő, asszisztens), és próbáld újra.',NotFoundError:'Nem találok mikrofont.'}[e.name]||'Nem érem el a mikrofont.';
+    say(`${why} Addig a zenefájl és a koppintás használható. (Hiba: ${e.name})`,true);return}
+  if(!live){st.getTracks().forEach(t=>t.stop());C.close();return}
+  const me=startMu('Hallgatom, indítsd el a zenét…',()=>{st.getTracks().forEach(t=>t.stop());C.close()});me.mic=true;say('');listen(me,C,C.createMediaStreamSource(st))};
+$('mfile').onclick=()=>$('mpick').click();
+$('mpick').onchange=async()=>{const f=$('mpick').files[0];$('mpick').value='';if(!f)return;const C=new AudioContext();say('Zene betöltése…');
+  let b;try{b=await C.decodeAudioData(await f.arrayBuffer())}catch(e){log('Zene: '+e.message);C.close();say('Ezt a fájlt nem tudom lejátszani. Próbáld MP3-mal.',true);return}
+  if(!live){C.close();return}
+  const src=C.createBufferSource(),del=C.createDelay(1);src.buffer=b;del.delayTime.value=.09; // a hang kicsit késik, hogy a bluetooth utolérje
+  src.connect(del).connect(C.destination);await C.resume();
+  const me=startMu(f.name,()=>C.close());say('');listen(me,C,src);src.onended=()=>{if(fx===me){endFx();draw();say('Vége a számnak.')}};src.start()};
+let taps=[];
+$('mtap').onclick=()=>{const now=performance.now();if(taps.length&&now-taps.at(-1)>2000)taps=[];taps.push(now);if(taps.length>8)taps.shift();
+  if(taps.length<4){say(`Koppints tovább az ütemre (${taps.length}/4)`);return}
+  say('');let p=(now-taps[0])/(taps.length-1);while(p<GAP+10)p*=2;
+  const me=fx?.tap?fx:startMu('Kézi ütem');me.tap=true;me.gaps=[];clearTimeout(me.t);
+  let next=now+p;const tick=()=>{if(fx!==me)return;beat(me);next+=p;while(next<performance.now())next+=p;me.t=setTimeout(tick,next-performance.now())};
+  me.t=setTimeout(tick,p)};
+$('mstop').onclick=()=>{endFx();draw()};
+$('msens').oninput=()=>{$('msv').textContent=$('msens').value};
+// Műsor
+const save=()=>{try{localStorage.setItem('musor',JSON.stringify(steps))}catch{/* nincs tárhely, mentés nélkül is működik */}};
+function drawSteps(){
+  $('steps').innerHTML=steps.map((s,i)=>`<div class="row item" data-i="${i}"><select data-k="m" aria-label="Effekt">${MODES.map(([n,m])=>`<option value="${m}"${m===s.m?' selected':''}>${n}</option>`).join('')}</select>
+<label>Fény <input type="number" data-k="b" min="10" max="99" value="${s.b}"></label><label><input type="number" data-k="s" min="5" max="3600" value="${s.s}" aria-label="Másodperc"> mp</label>
+<button data-del aria-label="Lépés törlése">✕</button></div>`).join('')}
+$('steps').onchange=e=>{const s=steps[e.target.closest('.item').dataset.i],k=e.target.dataset.k;
+  s[k]=k==='m'?+e.target.value:clamp(e.target.value,k==='b'?10:5,k==='b'?99:3600);e.target.value=s[k];save()};
+$('steps').onclick=e=>{if(!('del'in e.target.dataset)||steps.length<2)return;stop();steps.splice(e.target.closest('.item').dataset.i,1);save();drawSteps()};
+$('add').onclick=()=>{stop();steps.push({m:64,b:99,s:30});save();drawSteps()};
+function stop(){endFx();stopFade();stopShow()}
+function stopShow(){if(show){clearTimeout(show.t);show=null}document.querySelectorAll('.now').forEach(x=>x.classList.remove('now'));$('play').textContent='Műsor indítása';awake()}
+$('play').onclick=act(async()=>{if(show){stop();return}
+  stop();const me=show={t:0};awake();$('play').textContent='Műsor leállítása';
+  // Szakadáskor megáll, sikeres újracsatlakozás után ugyanennél a lépésnél folytatja
+  me.i=0;me.go=act(async()=>{clearTimeout(me.t);if(show!==me||!live)return;const s=steps[me.i%=steps.length];
+    document.querySelectorAll('#steps .item').forEach((x,j)=>x.classList.toggle('now',j===me.i));
+    try{if(!S.on)await cmd.power(true);
+      if(show===me&&S.bright!==s.b)await cmd.bright(s.b);if(show===me&&S.mode!==s.m)await cmd.mode(s.m);
+      if(show===me&&live){clearTimeout(me.t);me.t=setTimeout(()=>{me.i++;me.go()},s.s*1000)}
+    }catch(e){if(conn==='live')stop();throw e}});
+  await me.go()});
+// Időzítő
+const two=n=>String(n).padStart(2,'0');
+$('timers').innerHTML=[0,1,2].map(i=>`<div class="row item"><span>${i+1}.</span><input type="time" id="a${i}" aria-label="${i+1}. kezdete"><span>–</span><input type="time" id="z${i}" aria-label="${i+1}. vége"><button data-clear="${i}">Törlés</button></div>`).join('');
+$('timers').oninput=()=>{timersDirty=true};
+$('timers').onclick=e=>{const i=e.target.dataset.clear;if(i){$('a'+i).value=$('z'+i).value='';timersDirty=true}};
+$('ton').onchange=act(()=>{endFx();return cmd.power(S.on,$('ton').checked)});
+$('tsave').onclick=act(async()=>{const t=[];
+  for(const i of[0,1,2]){const a=$('a'+i).value,z=$('z'+i).value;
+    if(!a&&!z){t.push([0,0,0,0]);continue}
+    if(!a||!z||a>=z){say(`A(z) ${i+1}. időszaknál a kezdet legyen korábbi, mint a vége.`,true);return}
+    t.push([...a.split(':'),...z.split(':')].map(Number))}
+  await cmd.timers(t);timersDirty=false;say('Az időszakok elmentve.'+(S.timersOn?'':' Akkor lépnek életbe, ha bekapcsolod fölöttük a jelölőnégyzetet.'))});
+$('reset').onclick=act(async()=>{if(!sure($('reset'),'Biztos? Nyomd meg újra'))return;
+  stop();await send(7,1,7,2,0x63,0x12,0,0x17,0x3b,1);S.bright=99;S.mode=127;S.timers=[[18,0,23,59],[0,0,0,0],[0,0,0,0]];timersDirty=false;if(!demo)await cmd.query();say('Visszaállítva.')});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lines.join('\n'));say('A napló a vágólapon van.')}catch{say('Nem sikerült másolni, jelöld ki kézzel a naplót.',true)}};
+function draw(){
+  $('ctl').disabled=!live;$('demo').hidden=conn!=='none';$('connect').textContent={none:'Csatlakozás',connecting:'Mégse',retry:'Mégse',live:'Leválasztás',demo:'Kilépés a próbából'}[conn];
+  $('status').textContent=!live?'Nincs csatlakozva':demo?'Próbamód':dev.name+(S.on||fx?' · bekapcsolva':' · kikapcsolva');
+  $('power').textContent=S.on||fx?'Kikapcsolás':'Bekapcsolás';$('power').className=S.on||fx?'':'main';
+  if(!sliding){$('bright').value=S.bright;$('bval').textContent=pct(S.bright)}
+  document.querySelectorAll('#modes button').forEach(b=>{const m=+b.dataset.m;b.setAttribute('aria-pressed',S.mode===127?m===127:m!==127&&!!(S.mode&m))});
+  document.querySelectorAll('#moods [data-n]').forEach(b=>{const x=allMoods()[b.dataset.n];b.setAttribute('aria-pressed',S.on&&!fade&&!fx&&x.m===S.mode&&x.b===S.bright)});
+  $('ton').checked=S.timersOn;
+  if(!timersDirty)S.timers.forEach((t,i)=>{const set=t.some(Boolean);$('a'+i).value=set?two(t[0])+':'+two(t[1]):'';$('z'+i).value=set?two(t[2])+':'+two(t[3]):''})}
+// Előnézet
+const N=22,pts=[...Array(N)].map((_,i)=>{const x=14+i*572/(N-1);return[x,40+38*Math.sin(Math.PI*((x/200)%1))]});
+$('string').innerHTML=`<path d="M${pts.map(p=>p.map(n=>n.toFixed(1)).join(' ')).join('L')}" fill="none" stroke="#04140f" stroke-width="4"/>`+pts.map(([x,y])=>`<g transform="translate(${x.toFixed(1)} ${(y+12).toFixed(1)})"><circle r="19" fill="#ffd98a" opacity="0"/><path d="M-5-8h10v6h-10z" fill="#04140f"/><ellipse cy="5" rx="6" ry="9" fill="#ffd98a"/></g>`).join('');
+const bulbs=[...document.querySelectorAll('#string g')].map(g=>[g.children[0],g.children[2]]),calm=matchMedia('(prefers-reduced-motion:reduce)');
+const level=(m,i,t)=>{const h=i%2,w=x=>.5+.5*Math.sin(x);
+  return m===32?(Math.sin(i*91.7+Math.floor(t*3)*13.3)>0?1:.25):m===16?w(t*1.3):m===8?((Math.floor(t*1.5)+h)%2?1:.15):m===4?w(t*1.3+h*Math.PI):m===2?w(t*2+(i%3)*2.1):m===1?w(t*2.5-i*.55):1};
+let last=0;function paint(ms){requestAnimationFrame(paint);if(ms-last<50)return;last=ms;const t=ms/1000,l=MODES.map(x=>x[1]).filter(m=>m!==127&&S.mode&m),m=l[Math.floor(t/6)%l.length];
+  bulbs.forEach(([g,b],i)=>{const v=live&&S.on?(calm.matches?1:level(m,i,t))*(.3+.7*S.bright/99):.1;g.setAttribute('opacity',(v*.35).toFixed(2));b.setAttribute('opacity',Math.max(.15,v).toFixed(2))})}
+requestAnimationFrame(paint);drawSteps();drawMoods();setE(E);drawList();draw();
+}</script></body></html>
