@@ -81,6 +81,13 @@ a{color:var(--glow)}
 <div class="row" style="margin-top:14px"><input id="ename" class="txt" maxlength="24" placeholder="Effekt neve" aria-label="Effekt neve"><button type="button" id="esave">Effekt mentése</button></div>
 <div id="elist"></div>
 <details style="margin-top:10px"><summary>Effekt kódja: mentés máshová, visszatöltés</summary><div class="row" style="margin-top:8px"><input id="ecode" class="txt" aria-label="Effekt kódja"><button type="button" id="ecopy">Másolás</button><button type="button" id="eload">Betöltés</button></div></details></section>
+<section><h2>Kotta szerinti műsor</h2>
+<p class="dim">Illeszd be a dalt: szögletes zárójelben az akkord, utána a szolmizált hangok. A vessző mély, az aposztróf magas hangot jelent (ti, vagy dó').</p>
+<textarea id="ktext" class="txt" rows="6" aria-label="Kotta" placeholder="[C] dó mi szó [G] szó ti, ré" style="width:100%;margin-top:10px;resize:vertical"></textarea>
+<div class="row" style="margin-top:10px"><label>Tempó <input type="number" id="kbpm" min="40" max="220" value="120"></label><label>Ütés akkordonként <input type="number" id="kbeat" min="1" max="8" value="2"></label></div>
+<div id="kmap"></div><p id="kinfo" class="dim" style="margin-top:10px"></p>
+<div class="row" style="margin-top:12px"><button type="button" id="kgo" class="main">Indítás az első ütésre</button><label class="sw"><input type="checkbox" id="kloop">Ismétlés</label></div>
+<p id="know" style="margin-top:10px;font-size:20px;font-weight:600" hidden></p></section>
 <section><h2>Saját műsor</h2><div id="steps"></div>
 <div class="row" style="margin-top:8px"><button type="button" id="add">Lépés hozzáadása</button><button type="button" id="play" class="main">Műsor indítása</button></div>
 <p class="dim" style="margin-top:10px">A műsor addig fut, amíg ez az oldal nyitva van és a képernyő be van kapcsolva.</p></section>
@@ -395,6 +402,49 @@ $('gtest').onclick=()=>{if(fx){endFx();draw();return}
     say(i<5?'Indítsd el a videót, 8 másodperc múlva kezdődik a teszt.':`Teszt: ${i}/${q.length}`);me.next=later(step,q[i]?.[0]??1500)};
   step()};
 $('msens').oninput=()=>{$('msv').textContent=$('msens').value};
+// Kotta szerinti műsor: az akkord választja az effektet, a hang magassága a fényerőt
+const HANG={do:0,re:2,mi:4,fa:5,szo:7,so:7,sol:7,la:9,ti:11,si:11},FAST=170; // FAST: ennél sűrűbben nem vált fényerőt (ms)
+let kmap={};
+try{const x=JSON.parse(localStorage.getItem('kotta'));if(x){$('ktext').value=String(x.t||'').slice(0,20000);$('kbpm').value=clamp(x.b,40,220);$('kbeat').value=clamp(x.u,1,8);if(x.m&&typeof x.m==='object')kmap=x.m}}catch{/* nincs vagy sérült mentés */}
+function readScore(){const parts=[];
+  for(const[,ch,txt]of $('ktext').value.normalize('NFC').matchAll(/\[([^\]\n]{1,12})\]([^[]*)/g)){const notes=[];
+    for(const[,n,o]of txt.matchAll(/(?<!\p{L})(d[óo]|r[ée]|mi|f[áa]|sz[óo]|sol|so|l[áa]|ti|si)(?!\p{L})([,']*)/giu)){const k=n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      notes.push({n:n+o,h:HANG[k]+[...o].reduce((s,c)=>s+(c===','?-12:12),0)})}
+    parts.push({ch:ch.trim(),notes})}
+  const all=parts.flatMap(p=>p.notes),lo=Math.min(...all.map(x=>x.h)),hi=Math.max(...all.map(x=>x.h));let last=null,rep=0;
+  for(const x of all){rep=x.h===last?rep+1:0;last=x.h;x.b=clamp((hi>lo?25+(x.h-lo)/(hi-lo)*74:80)-(rep%2?18:0),12,99)} // ismételt hangnál kicsit visszavesz, hogy látsszon
+  return parts}
+const beatMs=()=>60000/clamp($('kbpm').value,40,220);
+const chordMode=(c,i)=>MODES.some(k=>k[1]===kmap[c])?kmap[c]:i%2?64:8;
+function saveScore(){try{localStorage.setItem('kotta',JSON.stringify({t:$('ktext').value,b:$('kbpm').value,u:$('kbeat').value,m:kmap}))}catch{/* nincs tárhely, mentés nélkül is működik */}}
+function drawScore(){const P=readScore(),names=[...new Set(P.map(p=>p.ch))],cnt=P.reduce((s,p)=>s+p.notes.length,0),sec=Math.round(P.length*beatMs()*clamp($('kbeat').value,1,8)/1000);
+  $('kinfo').textContent=P.length?`${P.length} akkord, ${cnt} hang, kb. ${sec} másodperc`:'Még nincs benne akkord. Az akkordokat így írd: [F]';
+  $('kmap').replaceChildren(...names.map((c,i)=>{const d=document.createElement('label');d.className='row item';const b=document.createElement('b');b.textContent=c;b.style.width='56px';const s=document.createElement('select');s.dataset.c=c;
+    MODES.forEach(([n,m])=>s.add(new Option(n,m,false,m===chordMode(c,i))));d.append(b,s);return d}));saveScore()}
+$('ktext').oninput=()=>{const t=$('ktext').value,b=t.match(/(\d{2,3})\s*BPM/i),u=t.match(/(\d)\s*ütés/i);if(b)$('kbpm').value=clamp(b[1],40,220);if(u)$('kbeat').value=clamp(u[1],1,8);drawScore()};
+$('kbpm').onchange=$('kbeat').onchange=drawScore;
+$('kmap').onchange=e=>{kmap[e.target.dataset.c]=+e.target.value;saveScore()};
+$('kgo').onclick=()=>{if(fx?.kotta){endFx();draw();return}
+  const P=readScore();if(!P.length){say('Előbb illeszd be a kottát.',true);return}
+  stop();const names=[...new Set(P.map(p=>p.ch))],span=beatMs()*clamp($('kbeat').value,1,8),ev=[];
+  P.forEach((p,i)=>{const N=p.notes,every=Math.max(1,Math.ceil(N.length*FAST/span)),m=chordMode(p.ch,names.indexOf(p.ch));
+    if(!N.length)ev.push({t:i*span,m,b:55,txt:p.ch});
+    for(let k=0;k<N.length;k+=every)ev.push({t:(i+k/N.length)*span,m,b:N[k].b,txt:p.ch+' · '+N[k].n})});
+  const me=fx={kotta:true,o:{on:S.on,mode:S.mode,bright:S.bright},busy:false,off(){drop(me.next);$('kgo').textContent='Indítás az első ütésre';$('know').hidden=true}};
+  $('kgo').textContent='Leállítás';$('know').hidden=false;awake();
+  if(!S.on){S.on=true;send(...powerBytes(true)).catch(e=>log('Hiba: '+e.message))}
+  // Mindig a legfrissebb állapotot küldi, lassú kapcsolatnál sem torlódik
+  const pump=async()=>{if(me.busy)return;me.busy=true;
+    while(fx===me&&live&&(me.b!==me.wm||me.sent!==me.wb)){try{
+      if(me.b!==me.wm){const m=S.mode=me.b=me.wm;await send(...modeBytes(m))}
+      else{const b=S.bright=me.sent=me.wb;await send(3,1,1,b)}}catch(e){log('Hiba: '+e.message);me.b=me.sent=null;await wait(300)}}
+    me.busy=false};
+  const t0=performance.now(),total=P.length*span,ld=()=>rtt()*.7-$('moff').value;let i=0,round=0;
+  const step=()=>{if(fx!==me)return;const x=ev[i];me.wm=x.m;me.wb=x.b;$('know').textContent=x.txt;pump();draw();
+    if(++i===ev.length){if(!$('kloop').checked){me.next=later(()=>{endFx();draw();say('Vége a dalnak.')},t0+(round+1)*total-performance.now());return}i=0;round++}
+    me.next=later(step,t0+round*total+ev[i].t-ld()-performance.now())};
+  step()};
+drawScore();
 // Műsor
 const save=()=>{try{localStorage.setItem('musor',JSON.stringify(steps))}catch{/* nincs tárhely, mentés nélkül is működik */}};
 function drawSteps(){
